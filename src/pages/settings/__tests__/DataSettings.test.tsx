@@ -163,7 +163,7 @@ test("moving files: choose an R2 bucket, test it, then start copying with a reas
   expect(await screen.findByTestId("location-test")).toHaveTextContent("✓ Write a file");
   await userEvent.type(screen.getByLabelText("Reason for the move"), "Off the server's disk");
   await userEvent.click(screen.getByRole("button", { name: "Start copying" }));
-  const bucket = { kind: "s3", s3: { bucket: "my-files", region: "auto", serviceUrl: "https://acct.r2.cloudflarestorage.com", accessKey: "AK", forcePathStyle: false } };
+  const bucket = { kind: "s3", s3: { bucket: "my-files", region: "auto", serviceUrl: "https://acct.r2.cloudflarestorage.com", accessKey: "AK", forcePathStyle: false, folder: null } };
   expect(mock(api.testStorageLocation)).toHaveBeenCalledWith(bucket, "SK");
   await waitFor(() => expect(mock(api.startStorageMove)).toHaveBeenCalledWith(bucket, "SK", "Off the server's disk"));
 });
@@ -175,12 +175,29 @@ test("moving files: an AWS bucket with no access key uses the server's own permi
   await userEvent.type(screen.getByLabelText("Bucket"), "my-files");
   await userEvent.type(screen.getByLabelText("Region"), "eu-west-2");
   expect(screen.getByTestId("server-role-note")).toHaveTextContent("the server's own AWS permissions");
+  // The bucket is shared by the server's projects: the folder is the project's own, not a choice.
+  expect(screen.getByTestId("server-role-note")).toHaveTextContent("this project's own folder");
+  expect(screen.queryByLabelText("Folder in the bucket")).toBeNull();
   await userEvent.click(screen.getByRole("button", { name: "Test" }));
-  expect(mock(api.testStorageLocation)).toHaveBeenCalledWith({ kind: "s3", s3: { bucket: "my-files", region: "eu-west-2", serviceUrl: null, accessKey: null, forcePathStyle: false } }, null);
+  expect(mock(api.testStorageLocation)).toHaveBeenCalledWith({ kind: "s3", s3: { bucket: "my-files", region: "eu-west-2", serviceUrl: null, accessKey: null, forcePathStyle: false, folder: null } }, null);
   // A key id given: its secret is needed again.
   await userEvent.type(screen.getByLabelText("Access key id"), "AK");
   expect(screen.queryByTestId("server-role-note")).toBeNull();
   expect(screen.getByRole("button", { name: "Test" })).toBeDisabled();
+});
+
+test("moving files: a bucket with its own key can keep them in a folder of it", async () => {
+  mock(api.testStorageLocation).mockResolvedValue({ ok: true, steps: [{ name: "Write a file", ok: true, error: null }] });
+  renderIt(<StorageSettingsView />);
+  await userEvent.click(await screen.findByRole("button", { name: "Move files…" }));
+  await userEvent.type(screen.getByLabelText("Bucket"), "shared-files");
+  await userEvent.type(screen.getByLabelText("Region"), "eu-west-2");
+  await userEvent.type(screen.getByLabelText("Access key id"), "AK");
+  await userEvent.type(screen.getByLabelText(/Secret access key/), "SK");
+  await userEvent.type(screen.getByLabelText("Folder in the bucket"), " clinic/files ");
+  await userEvent.click(screen.getByRole("button", { name: "Test" }));
+  expect(mock(api.testStorageLocation)).toHaveBeenCalledWith(
+    { kind: "s3", s3: { bucket: "shared-files", region: "eu-west-2", serviceUrl: null, accessKey: "AK", forcePathStyle: false, folder: "clinic/files" } }, "SK");
 });
 
 /** Opens the move form on an R2 bucket with an access key id, ready for its secret. */
@@ -192,7 +209,7 @@ async function chooseR2() {
   await userEvent.type(screen.getByLabelText("Service address"), "https://acct.r2.cloudflarestorage.com");
   await userEvent.type(screen.getByLabelText("Access key id"), "AK");
 }
-const r2 = { kind: "s3", s3: { bucket: "my-files", region: "auto", serviceUrl: "https://acct.r2.cloudflarestorage.com", accessKey: "AK", forcePathStyle: false } };
+const r2 = { kind: "s3", s3: { bucket: "my-files", region: "auto", serviceUrl: "https://acct.r2.cloudflarestorage.com", accessKey: "AK", forcePathStyle: false, folder: null } };
 
 test("moving files: the secret is sent without the spaces around it, and a warning from the server stays after the form closes", async () => {
   mock(api.testStorageLocation).mockResolvedValue({ ok: true, steps: [{ name: "Write a file", ok: true, error: null }] });

@@ -14,7 +14,7 @@ type Preset = "aws" | "r2" | "other";
 const PRESETS: { value: Preset; label: string }[] = [
   { value: "aws", label: "Amazon S3" }, { value: "r2", label: "Cloudflare R2" }, { value: "other", label: "Other S3-compatible" },
 ];
-const EMPTY = { bucket: "", region: "", serviceUrl: "", accessKey: "", forcePathStyle: false };
+const EMPTY = { bucket: "", region: "", serviceUrl: "", accessKey: "", forcePathStyle: false, folder: "" };
 
 const size = (bytes: number) => bytes >= 1 << 30 ? `${(bytes / (1 << 30)).toFixed(1)} GB` : bytes >= 1 << 20 ? `${(bytes / (1 << 20)).toFixed(1)} MB` : `${Math.round(bytes / 1024)} KB`;
 
@@ -97,6 +97,8 @@ export function ChooseLocation({ s, onDone, onCancel, test: testFn = api.testSto
       bucket: b.bucket.trim(), region: preset === "r2" ? "auto" : b.region.trim(),
       serviceUrl: preset === "aws" ? null : b.serviceUrl.trim() || null, accessKey: b.accessKey.trim() || null,
       forcePathStyle: preset === "other" ? b.forcePathStyle : false,
+      // With the server's own permissions the server picks the project's folder; with a key, the bucket's root or one given.
+      folder: preset === "aws" && !b.accessKey.trim() ? null : b.folder.trim().replace(/^\/+|\/+$/g, "") || null,
     },
   };
   // AWS with no access key: the server's own AWS permissions (its role, its environment), which only server admins may
@@ -146,10 +148,14 @@ export function ChooseLocation({ s, onDone, onCancel, test: testFn = api.testSto
           <TextInput label="Access key id" value={b.accessKey} onChange={(e) => set({ accessKey: e.currentTarget.value })} />
           <SecretInput label="Secret access key" description="Saved encrypted; it can't be read back." disabled={!s.secretsAvailable || serverRole}
             value={serverRole ? "" : secret} onChange={(v) => { setSecret(v); setTest(null); }} />
-          {serverRole && (
+          {serverRole ? (
             <Text size="xs" c="dimmed" data-testid="server-role-note">
-              No access key: the server's own AWS permissions are used. Only server admins can choose this.
+              No access key: the server's own AWS permissions are used. Only server admins can choose this. The bucket is
+              shared by the server's projects, so the {noun} go in this project's own folder in it.
             </Text>
+          ) : (
+            <TextInput label="Folder in the bucket" placeholder="Optional: the bucket's root when empty" description="For a bucket shared with other apps."
+              value={b.folder} onChange={(e) => set({ folder: e.currentTarget.value })} />
           )}
           {preset === "other" && <Switch label="Path-style addresses (MinIO and most self-hosted services)" checked={b.forcePathStyle} onChange={(e) => set({ forcePathStyle: e.currentTarget.checked })} />}
           {!s.secretsAvailable && <Alert color="yellow">Secrets can't be saved: they need the server's master key.</Alert>}

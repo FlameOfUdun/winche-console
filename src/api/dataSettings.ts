@@ -54,7 +54,7 @@ export interface StorageSettings {
 export interface ArchiveLocation {
   id?: string;
   kind: "code" | "s3";
-  s3?: { bucket: string; region: string; serviceUrl: string | null; accessKey: string | null; forcePathStyle: boolean } | null;
+  s3?: { bucket: string; region: string; serviceUrl: string | null; accessKey: string | null; forcePathStyle: boolean; folder?: string | null } | null;
 }
 
 export interface MoveProgress {
