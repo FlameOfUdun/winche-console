@@ -100,8 +100,8 @@ export function authApi(base: string) {
     testAppEmailTemplate: (kind: string) => http<{ sentTo: string }>("POST", `${base}/email-templates/${kind}/test`),
     authProviders: () => http<ProvidersResponse>("GET", `${base}/settings/providers`),
     saveAuthProviders: (settings: ProvidersSettings, reason: string, basedOn?: number) => http<SettingsVersionInfo>("PUT", `${base}/settings/providers`, { settings, reason, basedOn }),
-    checkAuthProvider: (issuer: string, authority: string | null, requireHttps: boolean) =>
-      http<ProviderCheckResult>("POST", `${base}/settings/providers/check`, { issuer, authority, requireHttps }),
+    checkAuthProvider: (issuer: string, authority: string | null, requireHttps: boolean, keysAddress?: string | null) =>
+      http<ProviderCheckResult>("POST", `${base}/settings/providers/check`, { issuer, authority, requireHttps, keysAddress: keysAddress ?? null }),
     testAuthToken: (token: string, settings?: ProvidersSettings) => http<TokenTestResult>("POST", `${base}/settings/providers/test`, { token, settings }),
     settingsHistory: (area?: string) =>
       http<{ versions: SettingsVersionInfo[]; editable?: boolean }>("GET", `${base}/settings/history${area ? `?area=${encodeURIComponent(area)}` : ""}`),

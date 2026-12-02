@@ -303,6 +303,36 @@ test("Keycloak-only apps: settings first; providers, mapping with the token test
   await waitFor(() => expect(mock(api.saveAuthProviders)).toHaveBeenCalledWith(expect.objectContaining({ trustWincheAuth: false }), "Staging realm and team rules", expect.any(Number)));
 });
 
+test("a provider's keys can come from a keys address (inside the network), checked and saved with it", async () => {
+  mock(api.appAuthConfig).mockResolvedValue({ ...config, wincheAuth: false, directory: null, tokens: null, protection: null, hooks: null, emailPassword: null, email: null, mfa: null, anonymous: false, identityProviders: [] });
+  mock(api.checkAuthProvider).mockResolvedValue({ found: true, issuer: "https://auth.example.com/realms/app", keys: 1, algorithms: ["RS256"], error: null });
+  renderPage("issuers");
+  await screen.findByText(/Version 3,/);
+  await userEvent.click(screen.getByText("Add issuer"));
+  const form = await screen.findByLabelText("Provider");
+  await userEvent.type(within(form).getByLabelText("Address (issuer)"), "https://auth.example.com/realms/app");
+  const keys = "http://keycloak.internal:8080/realms/app/protocol/openid-connect/certs";
+  await userEvent.type(within(form).getByLabelText(/^Keys address/), keys);
+  // An http keys address needs "require https" off.
+  expect(within(form).getByText(/keys address must use https/)).toBeInTheDocument();
+  await userEvent.click(within(form).getByLabelText("Require https"));
+  expect(within(form).queryByText(/keys address must use https/)).toBeNull();
+  await userEvent.click(within(form).getByText("Check address"));
+  expect(await within(form).findByText(/Found it/)).toBeInTheDocument();
+  expect(mock(api.checkAuthProvider)).toHaveBeenLastCalledWith("https://auth.example.com/realms/app", null, false, keys);
+  await userEvent.type(within(form).getByLabelText(/^Audience/), "my-api");
+  await userEvent.clear(within(form).getByLabelText(/^Short name/));
+  await userEvent.type(within(form).getByLabelText(/^Short name/), "internal");
+  await userEvent.click(within(form).getByText("Add to the list"));
+  // The provider carries its keys address in the settings (here: the draft a token test is checked against).
+  mock(api.testAuthToken).mockResolvedValue({ wouldSignIn: false, provider: null, checks: [], auth: null, notPassed: [] });
+  await userEvent.type(screen.getByLabelText("Paste a token from a signed-in user"), "eyJ.a.b");
+  await userEvent.click(screen.getByText("Test with these settings"));
+  await waitFor(() => expect(mock(api.testAuthToken)).toHaveBeenCalled());
+  const draft = mock(api.testAuthToken).mock.calls.at(-1)![1];
+  expect(draft.providers.find((p: { name: string }) => p.name === "internal").keysAddress).toBe(keys);
+});
+
 test("change history: restore and reset ask why", async () => {
   mock(api.settingsHistory).mockResolvedValue({ editable: true, versions: [
     { id: 9, area: "auth.identityProviders", areaTitle: "Identity providers", number: 2, at: "2026-11-12T16:05:00Z", by: "admin@example.com", reason: "Team rules", restoredFrom: null, reset: false, current: true },

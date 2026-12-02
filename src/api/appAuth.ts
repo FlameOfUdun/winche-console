@@ -230,6 +230,8 @@ export interface TrustedProvider {
   kind: "keycloak" | "auth0" | "entra" | "google" | "oidc" | string;
   issuer: string;
   authority?: string | null;
+  /** Where its signing keys (a JWKS) are, when not where its discovery document says; set, no discovery document is read. */
+  keysAddress?: string | null;
   audiences: string[];
   validateAudience: boolean;
   uidClaim: string;
@@ -285,6 +287,16 @@ export function providerProblems(p: TrustedProvider, others: TrustedProvider[]):
     if (u.protocol !== "https:" && p.requireHttps) problems.push("The address must use https (or untick \"require https\" for local testing).");
   } catch {
     problems.push("The address must be a full address, like https://auth.example.com/realms/app.");
+  }
+  if (p.keysAddress?.trim()) {
+    try {
+      const k = new URL(p.keysAddress.trim());
+      if (k.protocol !== "https:" && k.protocol !== "http:") throw new Error();
+      if (k.protocol !== "https:" && p.requireHttps) problems.push("The keys address must use https (or untick \"require https\", e.g. for an address inside your network).");
+    } catch {
+      problems.push("The keys address must be a full address.");
+    }
+    if (p.authority?.trim()) problems.push("Give a discovery address or a keys address, not both.");
   }
   if (p.validateAudience && p.audiences.filter((a) => a.trim()).length === 0) problems.push("Give the audience: the app's client id at the provider.");
   return problems;

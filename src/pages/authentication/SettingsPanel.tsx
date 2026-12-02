@@ -106,7 +106,7 @@ function ProvidersSection({ draft, setDraft, editable, onMapping }: {
   const check = async (p: TrustedProvider) => {
     setChecks((c) => ({ ...c, [p.name]: "checking" }));
     try {
-      const r = await authApi.checkAuthProvider(p.issuer, p.authority ?? null, p.requireHttps);
+      const r = await authApi.checkAuthProvider(p.issuer, p.authority ?? null, p.requireHttps, p.keysAddress ?? null);
       setChecks((c) => ({ ...c, [p.name]: r }));
     } catch (e) {
       setChecks((c) => ({ ...c, [p.name]: { found: false, issuer: null, keys: 0, algorithms: [], error: errorMessage(e) } }));
@@ -188,7 +188,7 @@ function ProviderForm({ initial, others, onDone, onCancel }: {
   const runCheck = async () => {
     setChecking(true);
     try {
-      const r = await authApi.checkAuthProvider(p.issuer.trim(), p.authority || null, p.requireHttps);
+      const r = await authApi.checkAuthProvider(p.issuer.trim(), p.authority || null, p.requireHttps, p.keysAddress?.trim() || null);
       setCheck(r);
       if (r.found && !p.name) {
         const guess = p.kind === "oidc" ? new URL(p.issuer).hostname.split(".")[0] : p.kind;
@@ -212,6 +212,10 @@ function ProviderForm({ initial, others, onDone, onCancel }: {
         <TextInput label="Address (issuer)" placeholder="https://auth.example.com/realms/app" ff="monospace"
           description={p.kind === "keycloak" ? "Keycloak: https://<server>/realms/<realm>" : p.kind === "entra" ? "Entra ID: https://login.microsoftonline.com/<tenant id>/v2.0" : undefined}
           value={p.issuer} onChange={(e) => { setP({ ...p, issuer: e.currentTarget.value }); setCheck(null); }} />
+        <TextInput label="Keys address (optional)" ff="monospace"
+          placeholder={p.kind === "keycloak" ? "http://<internal server>/realms/<realm>/protocol/openid-connect/certs" : "https://…/keys"}
+          description="Where its signing keys are when this server can't reach the address its discovery document gives, e.g. inside your network"
+          value={p.keysAddress ?? ""} onChange={(e) => { setP({ ...p, keysAddress: e.currentTarget.value || null }); setCheck(null); }} />
         <Group align="flex-end" gap="sm" wrap="wrap">
           <Button variant="default" onClick={runCheck} loading={checking} disabled={!p.issuer.trim()}>Check address</Button>
           <Switch label="Require https" checked={p.requireHttps} onChange={(e) => setP({ ...p, requireHttps: e.currentTarget.checked })} />
@@ -233,7 +237,7 @@ function ProviderForm({ initial, others, onDone, onCancel }: {
         <Switch label="Check the audience" checked={p.validateAudience} onChange={(e) => setP({ ...p, validateAudience: e.currentTarget.checked })} />
         {problems.length > 0 && <Text size="xs" c="red.8">{problems.join(" ")}</Text>}
         <Group gap="xs">
-          <Button disabled={problems.length > 0} onClick={() => onDone({ ...p, issuer: p.issuer.trim() })}>{isNew ? "Add to the list" : "Done"}</Button>
+          <Button disabled={problems.length > 0} onClick={() => onDone({ ...p, issuer: p.issuer.trim(), keysAddress: p.keysAddress?.trim() || null })}>{isNew ? "Add to the list" : "Done"}</Button>
           <Button variant="subtle" onClick={onCancel}>Cancel</Button>
           <Text size="xs" c="dimmed">Nothing is saved until you save the changes below.</Text>
         </Group>
